@@ -168,3 +168,4 @@ jobs:
           python scripts/provision.py \
             --cloud ${{ github.event.inputs.cloud }} \
             --env ${{ github.event.inputs.environment }}
+
