@@ -97,6 +97,8 @@ jobs:
           pip install ansible ansible-core
       
       - name: Ansible Syntax Check
+        env:
+          ANSIBLE_ROLES_PATH: ansible/roles
         run: |
           ansible-playbook ansible/playbooks/deploy.yml --syntax-check
 
