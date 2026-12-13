@@ -1,557 +1,219 @@
-# One-Click Multi-Cloud Provisioner 🚀
+# One Click Multi-Cloud Provisioner
 
-A comprehensive DevOps automation tool that provisions complete infrastructure on AWS and GCP using Terraform, Ansible, and Python. Deploy production-ready infrastructure with monitoring, databases, and CI/CD integration in a single command.
+**A practical Terraform and Ansible starter for deploying the same small web service to AWS or Google Cloud.** The CLI provisions a network and compute instances, installs a Flask API behind Nginx and Gunicorn, adds Prometheus monitoring, and checks the app health endpoint before reporting success.
 
-## 📋 Table of Contents
+> This repository is an infrastructure starter, not a turnkey production platform. Review the plan and estimated costs, configure restricted access and remote Terraform state, and add TLS and your organization’s operational controls before using it for production workloads.
 
-- [Overview](#overview)
-- [Key Features](#key-features)
-- [Architecture](#architecture)
-- [Prerequisites](#prerequisites)
-- [Quick Start](#quick-start)
-- [Setup Steps](#setup-steps)
-- [Usage Examples](#usage-examples)
-- [Project Structure](#project-structure)
-- [Cost Estimation](#cost-estimation)
-- [Drift Detection](#drift-detection)
-- [CI/CD Integration](#cicd-integration)
-- [Testing](#testing)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [License](#license)
+![Architecture overview](docs/images/architecture.svg)
 
-## 🎯 Overview
+## What it provisions
 
-The One-Click Multi-Cloud Provisioner automates the entire infrastructure provisioning lifecycle:
+| Layer | AWS | Google Cloud |
+| --- | --- | --- |
+| Network | VPC, public and private subnets, internet gateway, optional NAT gateway | VPC, public and private subnets, optional Cloud NAT |
+| App compute | Ubuntu 22.04 EC2 instances with encrypted root disks | Ubuntu 22.04 Compute Engine instances |
+| Optional database | Encrypted MySQL RDS in private subnets | Private-IP MySQL Cloud SQL |
+| App runtime | Flask API served by Gunicorn on localhost, reverse proxied by Nginx on port 80 | Same |
+| Monitoring | Prometheus on the first instance; Node Exporter on each instance | Same |
 
-1. **Infrastructure as Code**: Terraform manages VPCs, subnets, compute instances, and databases
-2. **Configuration Management**: Ansible deploys applications and monitoring agents
-3. **Cost Optimization**: Real-time cost estimation using cloud provider APIs
-4. **Drift Detection**: Automated monitoring of infrastructure configuration drift
-5. **CI/CD Ready**: Jenkins and GitHub Actions workflows included
+### Service endpoints
 
-## ✨ Key Features
+| Endpoint | Access |
+| --- | --- |
+| `http://<instance-ip>/` | Public sample app status |
+| `http://<instance-ip>/healthz` | Health check used after deployment |
+| `http://<instance-ip>/api/status` | Sample service metadata |
+| `http://<first-instance-ip>:9090` | Prometheus, only when an administrator CIDR is configured |
+| Port `9100` | Node Exporter, restricted to the private network |
+| Port `22` | SSH, restricted to the configured administrator CIDR list |
 
-- **Multi-Cloud Support**: Deploy to AWS and GCP with the same command
-- **Environment Management**: Separate configurations for dev, staging, and prod
-- **Automated Monitoring**: Prometheus and Node Exporter pre-configured
-- **Database Support**: Optional RDS (AWS) or CloudSQL (GCP) provisioning
-- **Cost Estimation**: Real-time cost estimates before provisioning
-- **Drift Detection**: Automated alerts for infrastructure configuration drift
-- **CI/CD Integration**: Ready-to-use Jenkins and GitHub Actions workflows
-- **Production Ready**: Security groups, encryption, and best practices included
+HTTPS is not configured in this starter. Add a certificate and an HTTPS termination layer before exposing a production service.
 
-## 🏗️ Architecture
+## Screenshots
 
-```mermaid
-graph TB
-    subgraph "User Interface"
-        CLI[Python CLI<br/>provision.py]
-    end
-    
-    subgraph "Orchestration Layer"
-        PROV[Provisioner<br/>Python Script]
-        COST[Cost Estimator<br/>Module]
-        DRIFT[Drift Detector<br/>Module]
-    end
-    
-    subgraph "Infrastructure Layer"
-        TF_AWS[Terraform<br/>AWS]
-        TF_GCP[Terraform<br/>GCP]
-    end
-    
-    subgraph "Configuration Layer"
-        ANS[Ansible<br/>Playbooks]
-        APP[App Deployment<br/>Role]
-        MON[Monitoring<br/>Role]
-    end
-    
-    subgraph "Cloud Providers"
-        AWS[AWS<br/>EC2, VPC, RDS]
-        GCP[GCP<br/>Compute, VPC, CloudSQL]
-    end
-    
-    subgraph "Monitoring Stack"
-        PROM[Prometheus]
-        NODE[Node Exporter]
-    end
-    
-    CLI --> PROV
-    PROV --> COST
-    PROV --> TF_AWS
-    PROV --> TF_GCP
-    PROV --> ANS
-    TF_AWS --> AWS
-    TF_GCP --> GCP
-    ANS --> APP
-    ANS --> MON
-    MON --> PROM
-    MON --> NODE
-    PROV --> DRIFT
-    DRIFT --> TF_AWS
-    DRIFT --> TF_GCP
-    
-    style CLI fill:#e1f5ff
-    style PROV fill:#fff4e1
-    style TF_AWS fill:#ffebee
-    style TF_GCP fill:#e8f5e9
-    style ANS fill:#f3e5f5
-```
+The CLI visual is rendered from the actual `--help` output; it shows interface options, not a claim that cloud resources have already been deployed. The architecture image shows the deployment flow and resulting service components.
 
-## 📦 Prerequisites
+![CLI screen preview](docs/images/cli-preview.svg)
 
-### Required Software
+![Local application status page](docs/images/app-status.png)
 
-- **Python 3.9+**
-- **Terraform 1.0+**
-- **Ansible 2.9+**
-- **AWS CLI** (for AWS deployments)
-- **Google Cloud SDK** (for GCP deployments)
+![Provisioning workflow](docs/images/architecture.svg)
 
-### Cloud Provider Accounts
+The app image is rendered locally from the Flask home route. It does not imply that cloud resources have been provisioned.
 
-- **AWS Account** with appropriate IAM permissions
-- **GCP Project** with billing enabled and required APIs enabled
+## Requirements
 
-### Authentication
+- Python 3.9 or newer
+- Terraform 1.5 or newer
+- [Ansible](https://docs.ansible.com/projects/ansible/latest/installation_guide/) on a Linux control node. On Windows, use WSL 2 and run the full workflow from WSL.
+- An AWS account and credentials for AWS deployments, or a Google Cloud project with billing enabled and credentials for GCP deployments.
+- An existing AWS EC2 key pair for AWS, or an OpenSSH public key for GCP.
 
-- **AWS**: Configure credentials using `aws configure` or environment variables
-- **GCP**: Authenticate using `gcloud auth application-default login`
+Terraform handles cloud authentication through its normal provider credential chains. AWS CLI and Google Cloud CLI are optional but useful for configuring and checking credentials.
 
-## 🚀 Quick Start
+## Quick start
 
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/one-click-multicloud-provisioner.git
-cd one-click-multicloud-provisioner
+git clone https://github.com/Tuhin-SnapD/One-Click-Multi-Cloud-Provisioner.git oneclick
+cd oneclick
 ```
 
-### 2. Install Dependencies
+### 2. Install Python development dependencies
 
-**Windows (using winget):**
-```powershell
-python setup.py install-deps
-```
-
-**Linux/Mac:**
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Provision Infrastructure
+Linux or WSL:
 
 ```bash
-# AWS Staging Environment
-python scripts/provision.py --cloud aws --env staging
-
-# GCP Production Environment with Database
-python scripts/provision.py --cloud gcp --env prod --enable-db
+python3 -m venv .venv
+source .venv/bin/activate
+python setup.py install-dev-deps
+python -m pip install ansible-core
 ```
 
-## 📝 Setup Steps
+Install Terraform in WSL by following the [official Terraform CLI install guide](https://developer.hashicorp.com/terraform/install). On Windows, start WSL 2 and run the commands from the repository directory mounted under `/mnt/c/...`, or clone the repository inside the WSL filesystem. Install Terraform and Ansible inside WSL as well.
 
-### Detailed Installation
+### Local application preview
 
-1. **Install Python Dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-2. **Install Terraform**
-   - Download from [terraform.io](https://www.terraform.io/downloads)
-   - Or use package manager: `winget install HashiCorp.Terraform`
-
-3. **Install Ansible**
-   ```bash
-   pip install ansible ansible-core
-   ```
-
-4. **Configure AWS Credentials**
-   ```bash
-   aws configure
-   # Or set environment variables:
-   # export AWS_ACCESS_KEY_ID=your_key
-   # export AWS_SECRET_ACCESS_KEY=your_secret
-   ```
-
-5. **Configure GCP Credentials**
-   ```bash
-   gcloud auth application-default login
-   gcloud config set project YOUR_PROJECT_ID
-   ```
-
-6. **Set Terraform Variables** (Optional)
-   - Create `terraform/aws/terraform.tfvars` for AWS
-   - Create `terraform/gcp/terraform.tfvars` for GCP
-
-## 💡 Usage Examples
-
-### Basic Provisioning
+The sample service runs locally without cloud credentials:
 
 ```bash
-# Provision AWS dev environment
-python scripts/provision.py --cloud aws --env dev
-
-# Provision GCP staging environment
-python scripts/provision.py --cloud gcp --env staging
+python app/app.py
 ```
 
-### With Database
+Open `http://127.0.0.1:5000`. The local command uses Flask's development server; cloud deployments use Gunicorn behind Nginx.
+
+### 3. Configure AWS or GCP
+
+Copy the example for the cloud you will deploy to:
 
 ```bash
-# Provision AWS production with RDS
-python scripts/provision.py --cloud aws --env prod --enable-db
-
-# Provision GCP staging with CloudSQL
-python scripts/provision.py --cloud gcp --env staging --enable-db
+cp terraform/aws/terraform.tfvars.example terraform/aws/terraform.tfvars
+# or
+cp terraform/gcp/terraform.tfvars.example terraform/gcp/terraform.tfvars
 ```
 
-### Cost Estimation Only
+Edit the selected file before provisioning:
 
-```python
-from modules.cost_estimator import CostEstimator
+- AWS: set `key_pair_name` to an existing EC2 key pair.
+- GCP: set `gcp_project_id` and replace `ssh_public_key` with your public key.
+- For both: replace the example `ssh_allowed_cidrs` value with your public IP in `/32` form. Set `monitoring_allowed_cidrs` if you need to open the Prometheus UI.
+- Optional overrides include `instance_count`, `instance_type`, subnets, and region.
 
-estimator = CostEstimator("aws", "staging", enable_db=True)
-cost_summary = estimator.estimate()
-estimator.print_summary(cost_summary)
-```
+Configure credentials with your normal provider method, for example `aws configure` or `gcloud auth application-default login`.
 
-### Drift Detection
+If you enable a managed database, provide a unique password through the environment. Do not put it in `terraform.tfvars` or commit it:
 
 ```bash
-# Check for configuration drift
-python scripts/drift_detector.py --cloud aws
-
-# With email alerts
-python scripts/drift_detector.py --cloud gcp --email-config email_config.json
+read -s TF_VAR_db_password
+export TF_VAR_db_password
 ```
 
-### Sample CLI Output
+### 4. Plan and deploy
 
-```
-============================================================
-🚀 Starting Multi-Cloud Provisioning
-   Cloud: AWS
-   Environment: STAGING
-   Database: Enabled
-============================================================
-
-✅ All prerequisites met
-
-💰 Estimating infrastructure costs for AWS...
-============================================================
-💰 COST ESTIMATION SUMMARY
-============================================================
-┌──────────────────┬──────────────────────────────┬─────────────────────┐
-│ Component        │ Details                      │ Monthly Cost (USD)  │
-├──────────────────┼──────────────────────────────┼─────────────────────┤
-│ Compute          │ 1x t3.large                  │ $60.74              │
-│ Storage          │ 50 GB                        │ $5.00               │
-│ Data Transfer    │ Estimated                    │ $10.00              │
-│ Database         │ db.t3.small                  │ $24.82              │
-├──────────────────┼──────────────────────────────┼─────────────────────┤
-│ TOTAL (Monthly)  │                              │ $100.56             │
-│ TOTAL (Yearly)   │                              │ $1,206.72           │
-└──────────────────┴──────────────────────────────┴─────────────────────┘
-
-🔧 Initializing Terraform for AWS...
-✅ Terraform initialized successfully
-
-📋 Running Terraform plan for AWS...
-✅ Terraform plan completed successfully
-
-🚀 Applying Terraform configuration for AWS...
-✅ Terraform apply completed successfully
-
-📦 Running Ansible playbooks...
-✅ Ansible deployment completed successfully
-
-============================================================
-✅ Provisioning completed successfully!
-============================================================
-
-📊 Infrastructure Outputs:
-   instance_public_ips: ['54.123.45.67']
-   vpc_id: vpc-0123456789abcdef0
-```
-
-## 📁 Project Structure
-
-```
-one-click-multicloud-provisioner/
-├── terraform/
-│   ├── aws/
-│   │   ├── main.tf              # AWS infrastructure definition
-│   │   ├── variables.tf         # AWS variables
-│   │   ├── outputs.tf           # AWS outputs
-│   │   └── .gitignore
-│   └── gcp/
-│       ├── main.tf              # GCP infrastructure definition
-│       ├── variables.tf         # GCP variables
-│       ├── outputs.tf           # GCP outputs
-│       └── .gitignore
-├── ansible/
-│   ├── playbooks/
-│   │   └── deploy.yml           # Main deployment playbook
-│   ├── roles/
-│   │   ├── app_deployment/      # Application deployment role
-│   │   └── monitoring/          # Monitoring setup role
-│   ├── inventory/               # Dynamic inventory files
-│   └── ansible.cfg              # Ansible configuration
-├── scripts/
-│   ├── provision.py             # Main provisioning script
-│   └── drift_detector.py        # Drift detection script
-├── modules/
-│   ├── cost_estimator.py        # Cost estimation module
-│   └── drift_detector.py        # Drift detector module wrapper
-├── .github/
-│   └── workflows/
-│       └── ci.yml               # GitHub Actions workflow
-├── Jenkinsfile                  # Jenkins pipeline
-├── requirements.txt             # Python dependencies
-├── setup.py                     # Setup script with winget
-└── README.md                    # This file
-```
-
-## 💰 Cost Estimation
-
-The cost estimator module provides real-time cost estimates using:
-
-- **AWS Pricing API**: Fetches current pricing for EC2, RDS, and storage
-- **GCP Billing API**: Estimates costs for Compute Engine and CloudSQL
-- **Fallback Pricing**: Uses cached pricing if APIs are unavailable
-
-### Features
-
-- Instance type recommendations based on environment
-- Storage and data transfer estimates
-- Database cost calculations
-- Monthly and yearly projections
-- Cost breakdown by component
-
-## 🔍 Drift Detection
-
-The drift detector monitors infrastructure for configuration drift:
-
-### Features
-
-- Automated Terraform plan execution
-- Detailed drift reports
-- Email alerts (optional)
-- Historical drift tracking
-- Integration with CI/CD pipelines
-
-### Usage
+The default command shows the Terraform plan and asks Terraform for interactive approval before applying it. Ansible connects using your SSH agent/default key, or the private key supplied with `--ssh-private-key`.
 
 ```bash
-# Basic drift detection
-python scripts/drift_detector.py --cloud aws
-
-# With email notifications
-python scripts/drift_detector.py --cloud gcp \
-  --email-config email_config.json
+python scripts/provision.py --cloud aws --env dev --ssh-private-key ~/.ssh/my-ec2-key.pem
 ```
 
-## 🔄 CI/CD Integration
+For GCP, use the same command with `--cloud gcp`. If your GCP public key uses a different login name, pass `--ansible-user` to match `ssh_user` in the GCP tfvars file.
 
-### GitHub Actions
-
-The included workflow provides:
-
-- Automated linting and validation
-- Terraform syntax checking
-- Ansible syntax validation
-- Manual provisioning triggers
-- Multi-cloud testing
-
-**Setup:**
-1. Add AWS credentials to GitHub Secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
-2. Add GCP service account key to GitHub Secrets: `GCP_SA_KEY`
-3. Workflow will run on push/PR and can be triggered manually
-
-### Jenkins
-
-The Jenkinsfile includes:
-
-- Multi-stage pipeline
-- Parallel testing
-- Terraform validation
-- Ansible syntax checks
-- Automated cleanup
-
-**Setup:**
-1. Install required Jenkins plugins: Pipeline, Ansible, Terraform
-2. Configure cloud credentials in Jenkins
-3. Create a pipeline job pointing to the Jenkinsfile
-
-## 🧪 Testing
-
-The project includes a comprehensive test suite with **55 test cases** covering all major components.
-
-### Test Coverage
-
-- **Total Tests**: 55 tests
-- **Test Status**: ✅ All passing
-- **Code Coverage**: 74% overall
-  - `modules/cost_estimator.py`: 92% coverage
-  - `modules/drift_detector.py`: 100% coverage
-  - `scripts/drift_detector.py`: 79% coverage
-  - `scripts/provision.py`: 61% coverage
-
-### Test Suite Structure
-
-```
-tests/
-├── test_provisioner.py      # 13 tests - Provisioner class validation and workflows
-├── test_cost_estimator.py   # 18 tests - Cost estimation logic for AWS and GCP
-├── test_drift_detector.py   # 16 tests - Drift detection functionality
-└── test_integration.py      # 5 tests - Integration and end-to-end scenarios
-```
-
-### Running Tests
+For a deployment with a managed database:
 
 ```bash
-# Run all tests
-pytest tests/ -v
-
-# Run with coverage report
-pytest tests/ --cov=scripts --cov=modules --cov-report=term-missing
-
-# Run specific test file
-pytest tests/test_provisioner.py -v
-
-# Run specific test
-pytest tests/test_cost_estimator.py::TestCostEstimator::test_estimate_aws -v
+python scripts/provision.py --cloud gcp --env staging --enable-db --ssh-private-key ~/.ssh/id_ed25519
 ```
 
-### Test Results Summary
+For a non-interactive run, explicitly opt in to Terraform’s automatic approval:
 
-```
-============================= test session starts =============================
-platform win32 -- Python 3.11.9, pytest-8.4.2
-collected 55 items
-
-tests/test_cost_estimator.py::TestCostEstimator ................ [18 tests] ✅
-tests/test_drift_detector.py::TestDriftDetector ................ [16 tests] ✅
-tests/test_integration.py::TestIntegration ..................... [5 tests] ✅
-tests/test_provisioner.py::TestProvisioner ..................... [13 tests] ✅
-
-============================= 55 passed in 53.19s =============================
+```bash
+python scripts/provision.py --cloud aws --env dev --auto-approve --ssh-private-key ~/.ssh/my-ec2-key.pem
 ```
 
-### Test Categories
+Use `--skip-costs` to omit the baseline estimate. It does not change Terraform’s plan or resources.
 
-#### Unit Tests
-- **Provisioner Tests**: Initialization, validation, prerequisite checking, Terraform operations, Ansible integration
-- **Cost Estimator Tests**: AWS/GCP cost calculations, region/instance type selection, database cost estimation
-- **Drift Detector Tests**: Terraform plan execution, drift parsing, report generation, email alerts
+After Terraform applies, the CLI creates an Ansible inventory from the actual public and private IP outputs, deploys the application and monitoring, and checks `/healthz`. It exits with an error if Terraform returns no instance IPs or Ansible fails.
 
-#### Integration Tests
-- Multi-cloud provisioning workflows
-- Cost estimation across all environments (dev, staging, prod)
-- Database enablement scenarios
-- Validation flow for all cloud/environment combinations
+### 5. Verify the service
 
-### Test Evidence
+The CLI prints Terraform outputs after deployment. Open an `application_urls` entry and check `/healthz` or `/api/status`. The Prometheus URL is printed only when `monitoring_allowed_cidrs` is configured.
 
-**Last Test Run**: All 55 tests passing ✅
+## Environment defaults
 
-**Coverage Report**:
+| Environment | AWS compute | GCP compute | Instances |
+| --- | --- | --- | ---: |
+| `dev` | `t3.medium` | `n1-standard-1` | 1 |
+| `staging` | `t3.large` | `n1-standard-2` | 1 |
+| `prod` | `t3.large` | `n1-standard-2` | 2 |
+
+The provisioner creates/selects a Terraform workspace for the selected environment and passes that environment explicitly, so `dev`, `staging`, and `prod` have separate state. Terraform locals and the baseline estimator use the same size and count defaults. Explicit tfvars values override instance sizes and counts; compare those overrides with the estimate before applying.
+
+Default regions are `us-east-1` / `us-east1` for `dev` and `us-west-2` / `us-west1` for `staging` and `prod` (AWS / Google Cloud respectively). Region and zone variables can be overridden in the selected tfvars file.
+
+## Cost estimate scope
+
+The estimator is a **baseline**, not a live price quote. It uses local example rates for compute, disk, and the optional managed database. It excludes NAT gateways, load balancers, network egress, taxes, support, discounts, and usage variation. Use the cloud provider’s pricing calculator for a complete forecast.
+
+## Drift detection
+
+Initialize the cloud’s Terraform directory once, then run a read-only plan check:
+
+```bash
+python scripts/drift_detector.py --cloud aws --env dev
+python scripts/drift_detector.py --cloud gcp --env staging
 ```
-Name                        Stmts   Miss  Cover   Missing
----------------------------------------------------------
-modules\cost_estimator.py     109      9    92%   
-modules\drift_detector.py       2      0   100%   
-scripts\drift_detector.py     141     30    79%   
-scripts\provision.py          183     72    61%   
----------------------------------------------------------
-TOTAL                         435    111    74%
+
+Reports are written under `reports/`, which is ignored by Git. The detector reports Terraform errors separately from a clean no-drift result. Email alerts can be configured with `--email-config`; keep SMTP credentials outside the repository.
+
+## State and secret handling
+
+- Terraform state can contain database credentials and other sensitive values. `sensitive = true` hides values in selected CLI output; it does not encrypt state.
+- The default backend is local for a single-user development setup. Before team or production use, configure a secured S3 or GCS backend with encryption, access controls, and state locking.
+- Terraform state, plan files, tfvars, inventories, credentials, and local test artifacts are excluded from Git.
+- SSH and Prometheus access are restricted to explicit CIDR lists. Do not use `0.0.0.0/0` for administrative access.
+- The GCP VM service account has no project-wide instance administration role.
+- The sample app runs as an unprivileged service account and is served through Nginx and Gunicorn; it is an example API, not an application framework for your product.
+
+## Tests and validation
+
+Run the Python suite:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
-### Continuous Testing
+The GitHub Actions workflow runs Python tests, validates both Terraform configurations without a remote backend, checks Ansible syntax, and smoke-checks the CLI help. No cloud resources are created by CI.
 
-Tests are automatically run:
-- On every commit via GitHub Actions (if configured)
-- Before merging pull requests
-- As part of the CI/CD pipeline
+## Repository layout
 
-### Adding New Tests
+```text
+.
+├── ansible/                  # App, Nginx, Prometheus, and Node Exporter roles
+├── app/                      # Locally runnable sample status application
+├── docs/images/              # README architecture and CLI visuals
+├── modules/                  # Cost estimate and drift-report logic
+├── scripts/                  # Provisioning and drift-detection CLIs
+├── terraform/aws/            # AWS VPC, EC2, and optional RDS
+├── terraform/gcp/            # GCP VPC, Compute Engine, and optional Cloud SQL
+├── tests/                    # Python unit and integration tests
+├── requirements-dev.txt
+└── README.md
+```
 
-When adding new features:
-1. Write unit tests for new functions/classes
-2. Add integration tests for new workflows
-3. Ensure coverage remains above 70%
-4. Run tests locally before committing
+## Cleanup
 
-## 🗺️ Roadmap
+To remove a development environment, change into its Terraform directory and use the same tfvars and credentials used to create it:
 
-### Phase 1 (Current)
-- ✅ AWS and GCP provisioning
-- ✅ Basic monitoring setup
-- ✅ Cost estimation
-- ✅ Drift detection
+```bash
+cd terraform/aws
+terraform workspace select dev
+terraform destroy -var-file=terraform.tfvars -var="environment=dev"
+```
 
-### Phase 2 (Planned)
-- [ ] Azure support
-- [ ] Kubernetes cluster provisioning
-- [ ] Advanced monitoring (Grafana, AlertManager)
-- [ ] Multi-region deployments
-- [ ] Disaster recovery automation
+For GCP, use `terraform/gcp`. Select the matching environment workspace and pass `-var="environment=<env>"`. If the environment includes a database, also pass `-var="enable_db=true"` and provide `TF_VAR_db_password`. Production Cloud SQL has deletion protection enabled; review backups and retention before changing that setting.
 
-### Phase 3 (Future)
-- [ ] Web UI dashboard
-- [ ] Infrastructure visualization
-- [ ] Cost optimization recommendations
-- [ ] Automated scaling policies
-- [ ] Blue-green deployment support
+## License
 
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Development Guidelines
-
-- Follow PEP 8 for Python code
-- Use Terraform best practices
-- Write Ansible roles with idempotency
-- Add tests for new features
-- Update documentation
-
-### Code Style
-
-- Python: Use `black` formatter, max line length 120
-- Terraform: Use `terraform fmt`
-- Ansible: Follow Ansible best practices
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- HashiCorp for Terraform
-- Red Hat for Ansible
-- Prometheus community
-- AWS and GCP for their excellent APIs
-
-## 📞 Support
-
-- **Issues**: [GitHub Issues](https://github.com/yourusername/one-click-multicloud-provisioner/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/one-click-multicloud-provisioner/discussions)
-- **Email**: support@example.com
-
-## ⚠️ Disclaimer
-
-This tool provisions real cloud infrastructure that will incur costs. Always review the cost estimates and ensure you have proper access controls in place. The authors are not responsible for any costs incurred from using this tool.
-
----
-
-**Made with ❤️ by the DevOps community**
-
+This project is licensed under the MIT License. See [LICENSE](LICENSE).

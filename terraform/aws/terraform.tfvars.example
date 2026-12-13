@@ -2,24 +2,28 @@
 # Copy this file to terraform.tfvars and update with your values
 
 environment = "dev"
-aws_region  = "us-east-1"
+# Region follows environment defaults; uncomment to override.
+# aws_region = "us-east-1"
+
+# Use an existing EC2 key pair and the matching local private key for Ansible.
+key_pair_name = "replace-with-existing-key-pair"
+
+# Restrict these ranges to your public IP (for example, "203.0.113.10/32").
+ssh_allowed_cidrs       = ["203.0.113.10/32"]
+monitoring_allowed_cidrs = ["203.0.113.10/32"]
 
 # VPC Configuration
 vpc_cidr             = "10.0.0.0/16"
 public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
 private_subnet_cidrs = ["10.0.10.0/24", "10.0.20.0/24"]
 
-# Instance Configuration
-instance_count = 1
-instance_type  = "t3.medium"
-
-# SSH Key (optional)
-# key_pair_name = "my-key-pair"
+# Instance size and count follow the environment defaults unless you override them.
+# instance_count = 1
+# instance_type  = "t3.medium"
 
 # Database Configuration
-enable_db        = false
-db_instance_class = "db.t3.micro"
-db_name          = "appdb"
-db_username      = "admin"
-# db_password      = "ChangeMe123!"  # Set via environment variable or secrets manager
+enable_db   = false
+db_name     = "appdb"
+db_username = "appadmin"
+# Set the database password outside this file, for example TF_VAR_db_password.
 

@@ -4,11 +4,12 @@ Terraform Drift Detector
 Detects configuration drift between actual infrastructure and Terraform state
 """
 
-import os
 import sys
+import os
 import subprocess
 import json
 import argparse
+import platform
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 from datetime import datetime
@@ -16,32 +17,43 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+if platform.system() == "Windows":
+    if sys.stdout.encoding != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
+    if sys.stderr.encoding != "utf-8":
+        sys.stderr.reconfigure(encoding="utf-8")
+
 
 class DriftDetector:
     """Detects and reports Terraform configuration drift"""
     
-    def __init__(self, cloud: str, terraform_dir: Optional[Path] = None):
+    def __init__(self, cloud: str, terraform_dir: Optional[Path] = None, environment: str = "dev"):
         self.cloud = cloud.lower()
+        self.environment = environment.lower()
         self.project_root = Path(__file__).parent.parent
         self.terraform_dir = terraform_dir or (self.project_root / "terraform" / self.cloud)
+
+        if self.environment not in ("dev", "staging", "prod"):
+            raise ValueError(f"Unsupported environment: {environment}. Supported: dev, staging, prod")
         
         if not self.terraform_dir.exists():
             raise ValueError(f"Terraform directory not found: {self.terraform_dir}")
     
     def run_terraform_plan(self) -> Tuple[bool, str]:
         """Run terraform plan to detect drift"""
-        os.chdir(self.terraform_dir)
-        
-        # Use platform-agnostic null device
-        import platform
-        null_device = "NUL" if platform.system() == "Windows" else "/dev/null"
-        
+        env = os.environ.copy()
+        env["TF_WORKSPACE"] = self.environment
         try:
             result = subprocess.run(
-                ["terraform", "plan", "-detailed-exitcode", f"-out={null_device}"],
+                [
+                    "terraform", "plan", "-detailed-exitcode", "-input=false",
+                    "-var", f"environment={self.environment}",
+                ],
                 capture_output=True,
                 text=True,
-                timeout=600
+                timeout=600,
+                cwd=self.terraform_dir,
+                env=env,
             )
             
             # Exit code 0: no changes
@@ -52,7 +64,8 @@ class DriftDetector:
             elif result.returncode == 2:
                 return True, result.stdout
             else:
-                return False, f"Error running terraform plan: {result.stderr}"
+                error_text = result.stderr.strip() or result.stdout.strip() or "Terraform returned an error."
+                return False, f"Error running Terraform plan: {error_text}"
         
         except subprocess.TimeoutExpired:
             return False, "Terraform plan timed out"
@@ -73,18 +86,21 @@ class DriftDetector:
         for line in lines:
             line = line.strip()
             
-            if "Plan:" in line:
-                # Extract numbers from "Plan: X to add, Y to change, Z to destroy"
-                continue
-            elif line.startswith("+") and "will be created" in line:
-                resource = line.split()[1] if len(line.split()) > 1 else line
-                drift_summary["resources_to_add"].append(resource)
-            elif line.startswith("~") and "will be updated" in line:
-                resource = line.split()[1] if len(line.split()) > 1 else line
-                drift_summary["resources_to_change"].append(resource)
-            elif line.startswith("-") and "will be destroyed" in line:
-                resource = line.split()[1] if len(line.split()) > 1 else line
-                drift_summary["resources_to_destroy"].append(resource)
+            action_separator = " will be " if " will be " in line else " must be " if " must be " in line else None
+            if line.startswith("# ") and action_separator:
+                resource, action = line[2:].split(action_separator, 1)
+                if action.startswith("created"):
+                    drift_summary["resources_to_add"].append(resource)
+                elif action.startswith(("updated", "replaced")):
+                    drift_summary["resources_to_change"].append(resource)
+                elif action.startswith("destroyed"):
+                    drift_summary["resources_to_destroy"].append(resource)
+            elif line.startswith("+") and " will be created" in line:
+                drift_summary["resources_to_add"].append(line.split()[1])
+            elif line.startswith("~") and " will be updated" in line:
+                drift_summary["resources_to_change"].append(line.split()[1])
+            elif line.startswith("-") and " will be destroyed" in line:
+                drift_summary["resources_to_destroy"].append(line.split()[1])
         
         return drift_summary
     
@@ -99,7 +115,15 @@ class DriftDetector:
         report.append(f"Terraform Directory: {self.terraform_dir}")
         report.append("")
         
-        if has_drift:
+        if plan_output.startswith((
+            "Error running Terraform plan:",
+            "Exception during drift detection:",
+            "Terraform plan timed out",
+        )):
+            report.append("❌ Drift check failed. Terraform could not produce a plan.")
+            report.append("")
+            report.append(plan_output)
+        elif has_drift:
             report.append("⚠️  DRIFT DETECTED!")
             report.append("")
             
@@ -141,7 +165,7 @@ class DriftDetector:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output_file = reports_dir / f"drift_report_{self.cloud}_{timestamp}.txt"
         
-        output_file.write_text(report)
+        output_file.write_text(report, encoding="utf-8")
         print(f"📄 Drift report saved to: {output_file}")
     
     def send_alert(self, report: str, email_config: Dict[str, str]):
@@ -157,14 +181,14 @@ class DriftDetector:
             smtp_server = email_config.get('smtp_server', 'localhost')
             smtp_port = email_config.get('smtp_port', 587)
             
-            server = smtplib.SMTP(smtp_server, smtp_port)
-            server.starttls()
-            
-            if email_config.get('username') and email_config.get('password'):
-                server.login(email_config['username'], email_config['password'])
-            
-            server.send_message(msg)
-            server.quit()
+            server = smtplib.SMTP(smtp_server, smtp_port, timeout=30)
+            try:
+                server.starttls()
+                if email_config.get('username') and email_config.get('password'):
+                    server.login(email_config['username'], email_config['password'])
+                server.send_message(msg)
+            finally:
+                server.quit()
             
             print("📧 Drift alert email sent successfully")
         
@@ -182,6 +206,13 @@ class DriftDetector:
         
         # Save report
         self.save_report(report)
+
+        if plan_output.startswith((
+            "Error running Terraform plan:",
+            "Exception during drift detection:",
+            "Terraform plan timed out",
+        )):
+            raise RuntimeError("Drift detection could not complete; see the saved report for details.")
         
         # Send alert if drift detected
         if has_drift and alert_on_drift:
@@ -205,6 +236,13 @@ def main():
         required=True,
         choices=["aws", "gcp"],
         help="Cloud provider (aws or gcp)"
+    )
+
+    parser.add_argument(
+        "--env",
+        choices=["dev", "staging", "prod"],
+        default="dev",
+        help="Terraform workspace/environment (default: dev)",
     )
     
     parser.add_argument(
@@ -234,7 +272,8 @@ def main():
         
         detector = DriftDetector(
             cloud=args.cloud,
-            terraform_dir=args.terraform_dir
+            terraform_dir=args.terraform_dir,
+            environment=args.env,
         )
         
         has_drift = detector.detect_drift(

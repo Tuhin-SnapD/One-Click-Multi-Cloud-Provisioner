@@ -1,90 +1,117 @@
 ---
-# Application deployment tasks
+- name: Install the application runtime and reverse proxy
+  ansible.builtin.apt:
+    name:
+      - gunicorn
+      - nginx
+      - python3-flask
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Create an unprivileged application account
+  ansible.builtin.user:
+    name: app
+    system: true
+    shell: /usr/sbin/nologin
+    home: /opt/app
+    create_home: false
 
 - name: Create application directory
-  file:
+  ansible.builtin.file:
     path: /opt/app
     state: directory
-    mode: '0755'
+    owner: app
+    group: app
+    mode: "0750"
 
-- name: Install Python dependencies
-  pip:
-    name:
-      - flask
-      - gunicorn
-      - psycopg2-binary
-      - pymysql
-    state: present
-
-- name: Create sample Flask application
-  copy:
+- name: Install the sample Flask application
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../app/app.py"
     dest: /opt/app/app.py
-    content: |
-      #!/usr/bin/env python3
-      """
-      Sample Flask Application
-      """
-      from flask import Flask, jsonify
-      import os
-      import socket
+    owner: app
+    group: app
+    mode: "0640"
 
-      app = Flask(__name__)
-
-      @app.route('/')
-      def health():
-          return jsonify({
-              'status': 'healthy',
-              'hostname': socket.gethostname(),
-              'environment': os.getenv('ENVIRONMENT', 'unknown')
-          })
-
-      @app.route('/api/status')
-      def status():
-          return jsonify({
-              'service': 'one-click-multicloud-provisioner',
-              'version': '1.0.0',
-              'status': 'running'
-          })
-
-      if __name__ == '__main__':
-          app.run(host='0.0.0.0', port=5000)
-    mode: '0755'
-
-- name: Create systemd service file
-  copy:
+- name: Install the application systemd service
+  ansible.builtin.copy:
     dest: /etc/systemd/system/app.service
+    owner: root
+    group: root
+    mode: "0644"
     content: |
       [Unit]
-      Description=Sample Flask Application
+      Description=One Click Provisioner sample application
       After=network.target
 
       [Service]
       Type=simple
-      User=root
+      User=app
+      Group=app
       WorkingDirectory=/opt/app
       Environment="ENVIRONMENT={{ environment }}"
-      ExecStart=/usr/bin/python3 /opt/app/app.py
-      Restart=always
-      RestartSec=10
+      ExecStart=/usr/bin/gunicorn --workers 2 --bind 127.0.0.1:8000 app:app
+      Restart=on-failure
+      RestartSec=5
+      NoNewPrivileges=true
+      PrivateTmp=true
+      ProtectSystem=strict
+      ProtectHome=true
 
       [Install]
       WantedBy=multi-user.target
-    mode: '0644'
+  notify: Restart application
 
-- name: Reload systemd daemon
-  systemd:
-    daemon_reload: yes
+- name: Configure Nginx reverse proxy
+  ansible.builtin.copy:
+    dest: /etc/nginx/sites-available/oneclick
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      server {
+          listen 80 default_server;
+          listen [::]:80 default_server;
+          server_name _;
 
-- name: Enable and start application service
-  systemd:
+          location / {
+              proxy_pass http://127.0.0.1:8000;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+          }
+      }
+  notify: Reload Nginx
+
+- name: Enable the application Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/oneclick
+    dest: /etc/nginx/sites-enabled/oneclick
+    state: link
+  notify: Reload Nginx
+
+- name: Remove the default Nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx
+
+- name: Validate Nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Enable and start the application
+  ansible.builtin.systemd:
     name: app
-    enabled: yes
+    enabled: true
     state: started
+    daemon_reload: true
 
-- name: Configure firewall for application
-  ufw:
-    rule: allow
-    port: "5000"
-    proto: tcp
-  when: ansible_os_family == "Debian"
+- name: Enable and start Nginx
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started
 

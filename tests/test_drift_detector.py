@@ -164,7 +164,7 @@ class TestDriftDetector:
         detector.save_report(report)
         
         mock_mkdir.assert_called()
-        mock_write.assert_called_with(report)
+        mock_write.assert_called_with(report, encoding="utf-8")
     
     @patch('smtplib.SMTP')
     def test_send_alert_success(self, mock_smtp):

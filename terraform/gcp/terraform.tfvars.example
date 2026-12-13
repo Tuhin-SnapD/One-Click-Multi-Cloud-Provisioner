@@ -3,26 +3,30 @@
 
 environment    = "dev"
 gcp_project_id = "your-project-id"
-gcp_region     = "us-east1"
-gcp_zone       = "us-east1-b"
+# Region and zone follow environment defaults; uncomment to override.
+# gcp_region = "us-east1"
+# gcp_zone   = "us-east1-b"
+
+# Paste the public half of the SSH key used by Ansible.
+ssh_user       = "ubuntu"
+ssh_public_key = "ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY"
+
+# Restrict these ranges to your public IP (for example, "203.0.113.10/32").
+ssh_allowed_cidrs        = ["203.0.113.10/32"]
+monitoring_allowed_cidrs = ["203.0.113.10/32"]
 
 # VPC Configuration
 vpc_cidr             = "10.0.0.0/16"
 public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
 private_subnet_cidrs = ["10.0.10.0/24", "10.0.20.0/24"]
 
-# Instance Configuration
-instance_count = 1
-instance_type  = "n1-standard-1"
-
-# SSH Configuration (optional)
-# ssh_user      = "ubuntu"
-# ssh_public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ..."
+# Instance size and count follow the environment defaults unless you override them.
+# instance_count = 1
+# instance_type  = "n1-standard-1"
 
 # Database Configuration
-enable_db      = false
-db_instance_tier = "db-f1-micro"
-db_name        = "appdb"
-db_username    = "admin"
-# db_password    = "ChangeMe123!"  # Set via environment variable or secrets manager
+enable_db   = false
+db_name     = "appdb"
+db_username = "appadmin"
+# Set the database password outside this file, for example TF_VAR_db_password.
 

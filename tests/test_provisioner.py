@@ -90,8 +90,9 @@ class TestProvisioner:
             pytest.fail("initialize_terraform() raised SystemExit unexpectedly")
         
         mock_run.assert_called()
-        assert "terraform" in str(mock_run.call_args[0][0])
-        assert "init" in mock_run.call_args[0][0]
+        commands = [call.args[0] for call in mock_run.call_args_list]
+        assert any("init" in command for command in commands)
+        assert any(command[:3] == ["terraform", "workspace", "select"] for command in commands)
     
     @patch('subprocess.run')
     @patch('os.chdir')

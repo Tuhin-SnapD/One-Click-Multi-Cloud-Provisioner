@@ -1,0 +1,2 @@
+# Flask powers the sample service and its local development run mode.
+Flask>=3.0,<4.0

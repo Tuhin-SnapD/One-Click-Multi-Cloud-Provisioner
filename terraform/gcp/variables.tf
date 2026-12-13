@@ -15,15 +15,15 @@ variable "gcp_project_id" {
 }
 
 variable "gcp_region" {
-  description = "GCP region"
+  description = "Optional GCP region override; otherwise selected by environment"
   type        = string
-  default     = "us-east1"
+  default     = null
 }
 
 variable "gcp_zone" {
-  description = "GCP zone"
+  description = "Optional GCP zone override; otherwise selected by environment"
   type        = string
-  default     = "us-east1-b"
+  default     = null
 }
 
 variable "vpc_cidr" {
@@ -51,15 +51,19 @@ variable "enable_nat" {
 }
 
 variable "instance_count" {
-  description = "Number of VM instances to create"
+  description = "Optional override for the environment's VM instance count"
   type        = number
-  default     = 1
+  default     = null
+  validation {
+    condition     = var.instance_count == null || var.instance_count > 0
+    error_message = "instance_count must be greater than zero when provided."
+  }
 }
 
 variable "instance_type" {
-  description = "GCP machine type"
+  description = "Optional override for the environment's GCP machine type"
   type        = string
-  default     = "n1-standard-1"
+  default     = null
 }
 
 variable "ssh_user" {
@@ -71,8 +75,30 @@ variable "ssh_user" {
 variable "ssh_public_key" {
   description = "SSH public key for instances"
   type        = string
-  default     = ""
-  sensitive   = true
+  validation {
+    condition     = length(trimspace(var.ssh_public_key)) > 0
+    error_message = "Provide the matching OpenSSH public key used by Ansible."
+  }
+}
+
+variable "ssh_allowed_cidrs" {
+  description = "CIDR ranges allowed to SSH to instances; use your public IP with /32"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.ssh_allowed_cidrs) > 0 && alltrue([for cidr in var.ssh_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Provide at least one valid, restricted SSH source CIDR."
+  }
+}
+
+variable "monitoring_allowed_cidrs" {
+  description = "CIDR ranges allowed to open the Prometheus UI"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for cidr in var.monitoring_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "monitoring_allowed_cidrs must contain only valid CIDR ranges."
+  }
 }
 
 variable "enable_db" {
@@ -82,29 +108,27 @@ variable "enable_db" {
 }
 
 variable "db_instance_tier" {
-  description = "Cloud SQL instance tier"
+  description = "Optional override for the environment's Cloud SQL tier"
   type        = string
-  default     = "db-f1-micro"
+  default     = null
 }
 
 variable "db_name" {
   description = "Database name"
   type        = string
   default     = "appdb"
-  sensitive   = true
 }
 
 variable "db_username" {
   description = "Database master username"
   type        = string
-  default     = "admin"
-  sensitive   = true
+  default     = "appadmin"
 }
 
 variable "db_password" {
   description = "Database master password"
   type        = string
-  default     = "ChangeMe123!"
+  default     = ""
   sensitive   = true
 }
 

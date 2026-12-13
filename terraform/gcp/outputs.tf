@@ -35,6 +35,16 @@ output "instance_ids" {
   value       = google_compute_instance.app[*].id
 }
 
+output "application_urls" {
+  description = "HTTP application URLs"
+  value       = [for instance in google_compute_instance.app : "http://${instance.network_interface[0].access_config[0].nat_ip}"]
+}
+
+output "monitoring_url" {
+  description = "Prometheus UI on the first instance; access is limited by monitoring_allowed_cidrs"
+  value       = length(var.monitoring_allowed_cidrs) > 0 && length(google_compute_instance.app) > 0 ? "http://${google_compute_instance.app[0].network_interface[0].access_config[0].nat_ip}:9090" : null
+}
+
 output "cloudsql_connection_name" {
   description = "Cloud SQL instance connection name"
   value       = var.enable_db ? google_sql_database_instance.main[0].connection_name : null

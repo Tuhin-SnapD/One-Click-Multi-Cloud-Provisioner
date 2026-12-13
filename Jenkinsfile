@@ -1,136 +1,65 @@
 pipeline {
     agent any
-    
-    environment {
-        AWS_REGION = 'us-east-1'
-        GCP_REGION = 'us-east1'
-        PYTHON_VERSION = '3.9'
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
     }
-    
+
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
-        
-        stage('Setup') {
+
+        stage('Python checks') {
             steps {
-                script {
-                    sh '''
-                        python3 -m venv venv
-                        source venv/bin/activate
-                        pip install --upgrade pip
-                        pip install -r requirements.txt
-                    '''
-                }
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+                    python -m pip install --upgrade pip
+                    python -m pip install -r requirements-dev.txt
+                    python -m pytest -q
+                    python scripts/provision.py --help
+                    python scripts/drift_detector.py --help
+                '''
             }
         }
-        
-        stage('Lint') {
-            steps {
-                script {
-                    sh '''
-                        source venv/bin/activate
-                        # Lint Python files
-                        pip install pylint flake8
-                        flake8 scripts/ modules/ --max-line-length=120 --ignore=E501 || true
-                        
-                        # Lint Terraform files
-                        if command -v terraform &> /dev/null; then
-                            terraform fmt -check -recursive terraform/ || true
-                        fi
-                    '''
+
+        stage('Terraform validation') {
+            parallel {
+                stage('AWS') {
+                    steps {
+                        dir('terraform/aws') {
+                            sh 'terraform init -backend=false -input=false && terraform validate'
+                        }
+                    }
                 }
-            }
-        }
-        
-        stage('Terraform Validate - AWS') {
-            steps {
-                script {
-                    dir('terraform/aws') {
-                        sh '''
-                            terraform init -backend=false
-                            terraform validate
-                        '''
+                stage('Google Cloud') {
+                    steps {
+                        dir('terraform/gcp') {
+                            sh 'terraform init -backend=false -input=false && terraform validate'
+                        }
                     }
                 }
             }
         }
-        
-        stage('Terraform Validate - GCP') {
+
+        stage('Ansible syntax') {
             steps {
-                script {
-                    dir('terraform/gcp') {
-                        sh '''
-                            terraform init -backend=false
-                            terraform validate
-                        '''
-                    }
-                }
-            }
-        }
-        
-        stage('Ansible Syntax Check') {
-            steps {
-                script {
-                    sh '''
-                        source venv/bin/activate
-                        ansible-playbook ansible/playbooks/deploy.yml --syntax-check
-                    '''
-                }
-            }
-        }
-        
-        stage('Test Provision Script') {
-            steps {
-                script {
-                    sh '''
-                        source venv/bin/activate
-                        python scripts/provision.py --help || true
-                    '''
-                }
-            }
-        }
-        
-        stage('Test Drift Detector') {
-            steps {
-                script {
-                    sh '''
-                        source venv/bin/activate
-                        python scripts/drift_detector.py --help || true
-                    '''
-                }
-            }
-        }
-        
-        stage('Build Documentation') {
-            steps {
-                script {
-                    sh '''
-                        # Check if README exists and is valid
-                        if [ -f README.md ]; then
-                            echo "✅ README.md exists"
-                        else
-                            echo "❌ README.md missing"
-                            exit 1
-                        fi
-                    '''
-                }
+                sh '''
+                    . .venv/bin/activate
+                    python -m pip install ansible-core
+                    ansible-playbook ansible/playbooks/deploy.yml --syntax-check
+                '''
             }
         }
     }
-    
+
     post {
         always {
             cleanWs()
         }
-        success {
-            echo '✅ Pipeline completed successfully!'
-        }
-        failure {
-            echo '❌ Pipeline failed!'
-        }
     }
 }
-

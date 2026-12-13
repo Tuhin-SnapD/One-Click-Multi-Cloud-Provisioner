@@ -2,7 +2,7 @@
 # This file defines the main infrastructure components for AWS
 
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.5"
   
   required_providers {
     aws = {
@@ -11,16 +11,11 @@ terraform {
     }
   }
   
-  # Uncomment and configure for remote state management
-  # backend "s3" {
-  #   bucket = "your-terraform-state-bucket"
-  #   key    = "aws/${var.environment}/terraform.tfstate"
-  #   region = "us-east-1"
-  # }
+  # Configure a secured S3 backend before using shared or production state.
 }
 
 provider "aws" {
-  region = var.aws_region
+  region = local.aws_region
   
   default_tags {
     tags = {
@@ -29,6 +24,13 @@ provider "aws" {
       ManagedBy   = "Terraform"
     }
   }
+}
+
+locals {
+  aws_region     = coalesce(var.aws_region, var.environment == "dev" ? "us-east-1" : "us-west-2")
+  instance_count = coalesce(var.instance_count, var.environment == "prod" ? 2 : 1)
+  instance_type  = coalesce(var.instance_type, var.environment == "dev" ? "t3.medium" : "t3.large")
+  db_class       = coalesce(var.db_instance_class, var.environment == "dev" ? "db.t3.micro" : "db.t3.small")
 }
 
 # Data source to get availability zones
@@ -158,12 +160,16 @@ resource "aws_security_group" "ec2" {
   description = "Security group for EC2 instances"
   vpc_id      = aws_vpc.main.id
 
-  ingress {
-    description = "SSH"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]  # Restrict in production
+  dynamic "ingress" {
+    for_each = var.ssh_allowed_cidrs
+    iterator = ssh_cidr
+    content {
+      description = "SSH from administrator CIDR"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = [ssh_cidr.value]
+    }
   }
 
   ingress {
@@ -175,27 +181,31 @@ resource "aws_security_group" "ec2" {
   }
 
   ingress {
-    description = "HTTPS"
-    from_port   = 443
-    to_port     = 443
+    description = "Prometheus from cluster members"
+    from_port   = 9090
+    to_port     = 9090
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    self        = true
   }
 
   ingress {
-    description     = "Prometheus"
-    from_port       = 9090
-    to_port         = 9090
-    protocol        = "tcp"
-    security_groups = [aws_security_group.prometheus.id]
+    description = "Node Exporter from cluster members"
+    from_port   = 9100
+    to_port     = 9100
+    protocol    = "tcp"
+    self        = true
   }
 
-  ingress {
-    description     = "Node Exporter"
-    from_port       = 9100
-    to_port         = 9100
-    protocol        = "tcp"
-    security_groups = [aws_security_group.prometheus.id]
+  dynamic "ingress" {
+    for_each = var.monitoring_allowed_cidrs
+    iterator = monitoring_cidr
+    content {
+      description = "Prometheus UI from administrator CIDR"
+      from_port   = 9090
+      to_port     = 9090
+      protocol    = "tcp"
+      cidr_blocks = [monitoring_cidr.value]
+    }
   }
 
   egress {
@@ -207,32 +217,6 @@ resource "aws_security_group" "ec2" {
 
   tags = {
     Name = "${var.environment}-ec2-sg"
-  }
-}
-
-# Security Group for Prometheus
-resource "aws_security_group" "prometheus" {
-  name        = "${var.environment}-prometheus-sg"
-  description = "Security group for Prometheus"
-  vpc_id      = aws_vpc.main.id
-
-  ingress {
-    description = "Prometheus UI"
-    from_port   = 9090
-    to_port     = 9090
-    protocol    = "tcp"
-    cidr_blocks = [var.vpc_cidr]
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = {
-    Name = "${var.environment}-prometheus-sg"
   }
 }
 
@@ -258,9 +242,9 @@ resource "aws_security_group" "rds" {
 
 # EC2 Instances
 resource "aws_instance" "app" {
-  count                  = var.instance_count
+  count                  = local.instance_count
   ami                    = data.aws_ami.ubuntu.id
-  instance_type          = var.instance_type
+  instance_type          = local.instance_type
   subnet_id              = aws_subnet.public[count.index % length(aws_subnet.public)].id
   vpc_security_group_ids = [aws_security_group.ec2.id]
   key_name               = var.key_pair_name != "" ? var.key_pair_name : null
@@ -315,7 +299,7 @@ resource "aws_db_instance" "main" {
   identifier             = "${var.environment}-db"
   engine                 = "mysql"
   engine_version         = "8.0"
-  instance_class         = var.db_instance_class
+  instance_class         = local.db_class
   allocated_storage      = 20
   storage_type           = "gp3"
   storage_encrypted      = true
@@ -325,7 +309,16 @@ resource "aws_db_instance" "main" {
   vpc_security_group_ids = [aws_security_group.rds[0].id]
   db_subnet_group_name   = aws_db_subnet_group.main[0].name
   skip_final_snapshot    = var.environment != "prod"
+  final_snapshot_identifier = var.environment == "prod" ? "${var.environment}-db-final-${formatdate("YYYYMMDDhhmmss", timestamp())}" : null
   backup_retention_period = var.environment == "prod" ? 7 : 1
+
+  lifecycle {
+    ignore_changes = [final_snapshot_identifier]
+    precondition {
+      condition     = nonsensitive(length(var.db_password)) >= 16
+      error_message = "Set TF_VAR_db_password to a unique password of at least 16 characters before enabling the database."
+    }
+  }
 
   tags = {
     Name = "${var.environment}-rds-instance"

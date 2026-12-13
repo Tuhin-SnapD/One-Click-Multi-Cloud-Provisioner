@@ -10,9 +10,9 @@ variable "environment" {
 }
 
 variable "aws_region" {
-  description = "AWS region"
+  description = "Optional AWS region override; otherwise selected by environment"
   type        = string
-  default     = "us-east-1"
+  default     = null
 }
 
 variable "vpc_cidr" {
@@ -40,21 +40,48 @@ variable "enable_nat_gateway" {
 }
 
 variable "instance_count" {
-  description = "Number of EC2 instances to create"
+  description = "Optional override for the environment's EC2 instance count"
   type        = number
-  default     = 1
+  default     = null
+  validation {
+    condition     = var.instance_count == null || var.instance_count > 0
+    error_message = "instance_count must be greater than zero when provided."
+  }
 }
 
 variable "instance_type" {
-  description = "EC2 instance type"
+  description = "Optional override for the environment's EC2 instance type"
   type        = string
-  default     = "t3.medium"
+  default     = null
 }
 
 variable "key_pair_name" {
-  description = "Name of AWS key pair for SSH access"
+  description = "Existing AWS key pair used by Ansible to access the instances"
   type        = string
-  default     = ""
+  validation {
+    condition     = length(trimspace(var.key_pair_name)) > 0
+    error_message = "Set key_pair_name to an existing EC2 key pair before provisioning."
+  }
+}
+
+variable "ssh_allowed_cidrs" {
+  description = "CIDR ranges allowed to SSH to instances; use your public IP with /32"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.ssh_allowed_cidrs) > 0 && alltrue([for cidr in var.ssh_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Provide at least one valid, restricted SSH source CIDR."
+  }
+}
+
+variable "monitoring_allowed_cidrs" {
+  description = "CIDR ranges allowed to open the Prometheus UI"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for cidr in var.monitoring_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "monitoring_allowed_cidrs must contain only valid CIDR ranges."
+  }
 }
 
 variable "enable_db" {
@@ -64,29 +91,27 @@ variable "enable_db" {
 }
 
 variable "db_instance_class" {
-  description = "RDS instance class"
+  description = "Optional override for the environment's RDS instance class"
   type        = string
-  default     = "db.t3.micro"
+  default     = null
 }
 
 variable "db_name" {
   description = "Database name"
   type        = string
   default     = "appdb"
-  sensitive   = true
 }
 
 variable "db_username" {
   description = "Database master username"
   type        = string
-  default     = "admin"
-  sensitive   = true
+  default     = "appadmin"
 }
 
 variable "db_password" {
   description = "Database master password"
   type        = string
-  default     = "ChangeMe123!"
+  default     = ""
   sensitive   = true
 }
 

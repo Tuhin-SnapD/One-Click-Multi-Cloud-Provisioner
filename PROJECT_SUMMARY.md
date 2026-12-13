@@ -1,109 +1,28 @@
 # Project Summary
 
-## One-Click Multi-Cloud Provisioner
+One Click Multi-Cloud Provisioner is an infrastructure starter for deploying a sample web API on AWS or Google Cloud.
 
-This project has been successfully created with all required components.
+## Included
 
-## ✅ Completed Components
+- Terraform modules for provider networking, compute, and optional managed MySQL.
+- Environment workspaces for separate development, staging, and production state.
+- Ansible deployment of a Flask sample API behind Nginx and Gunicorn.
+- Prometheus on the first application instance and Node Exporter on each instance.
+- A Python orchestration CLI, scoped baseline cost estimate, and Terraform drift report.
+- Python, Terraform, and Ansible validation in CI.
 
-### 1. Core Infrastructure
-- ✅ Terraform configurations for AWS (VPC, subnets, EC2, RDS)
-- ✅ Terraform configurations for GCP (VPC, subnets, Compute Engine, CloudSQL)
-- ✅ Comprehensive variable and output definitions
+## Deployment safeguards
 
-### 2. Configuration Management
-- ✅ Ansible playbooks for application deployment
-- ✅ Ansible roles for monitoring (Prometheus + Node Exporter)
-- ✅ Dynamic inventory generation
+- Terraform plans are shown before apply by default. Automatic approval requires `--auto-approve`.
+- SSH and Prometheus ingress require explicit restricted CIDR configuration.
+- Database passwords have no repository default and must be supplied through Terraform's environment variables.
+- Generated state, plan files, credentials, inventory, and reports are excluded from Git.
 
-### 3. Python Scripts
-- ✅ `provision.py` - Main provisioning orchestrator
-- ✅ `drift_detector.py` - Infrastructure drift detection
-- ✅ `cost_estimator.py` - Cost estimation module
+## Current limitations
 
-### 4. CI/CD Integration
-- ✅ Jenkinsfile for Jenkins pipelines
-- ✅ GitHub Actions workflow for automated CI/CD
+- The sample app is a starter API, not a complete customer-facing product.
+- HTTPS, remote state, organization-level identity controls, and production monitoring/alert routing must be configured by each deployment.
+- Cost figures are illustrative baselines and exclude several usage-dependent services.
+- A live AWS or GCP account is required to verify a real cloud deployment.
 
-### 5. Documentation
-- ✅ Comprehensive README.md with Mermaid architecture diagram
-- ✅ CONTRIBUTING.md guide
-- ✅ LICENSE file (MIT)
-- ✅ Example terraform.tfvars files
-
-### 6. Setup & Automation
-- ✅ `setup.py` - Automated installation script using winget
-- ✅ `requirements.txt` - Python dependencies
-- ✅ `.gitignore` - Git ignore rules
-
-## 📁 Project Structure
-
-```
-one-click-multicloud-provisioner/
-├── terraform/
-│   ├── aws/          # AWS infrastructure as code
-│   └── gcp/          # GCP infrastructure as code
-├── ansible/
-│   ├── playbooks/    # Deployment playbooks
-│   └── roles/        # Reusable Ansible roles
-├── scripts/
-│   ├── provision.py      # Main provisioning script
-│   └── drift_detector.py # Drift detection script
-├── modules/
-│   ├── cost_estimator.py  # Cost estimation
-│   └── drift_detector.py  # Drift detector wrapper
-├── .github/
-│   └── workflows/
-│       └── ci.yml    # GitHub Actions CI/CD
-├── Jenkinsfile       # Jenkins pipeline
-├── setup.py          # Setup script
-├── requirements.txt  # Python dependencies
-└── README.md         # Comprehensive documentation
-```
-
-## 🚀 Quick Start
-
-1. **Install dependencies:**
-   ```bash
-   python setup.py install-deps
-   ```
-
-2. **Configure cloud credentials:**
-   - AWS: `aws configure`
-   - GCP: `gcloud auth application-default login`
-
-3. **Provision infrastructure:**
-   ```bash
-   python scripts/provision.py --cloud aws --env staging
-   ```
-
-## 🎯 Key Features
-
-- Multi-cloud support (AWS & GCP)
-- Environment management (dev, staging, prod)
-- Automated monitoring setup
-- Cost estimation
-- Drift detection
-- CI/CD ready
-- Production-grade security
-
-## 📝 Next Steps
-
-1. Configure cloud provider credentials
-2. Review and customize Terraform variables
-3. Test provisioning in a dev environment
-4. Set up CI/CD pipelines
-5. Configure monitoring dashboards
-
-## ⚠️ Important Notes
-
-- Always review cost estimates before provisioning
-- Use appropriate security groups and firewall rules
-- Store sensitive data (passwords, keys) securely
-- Test in dev environment before production
-- Monitor infrastructure costs regularly
-
----
-
-**Project Status: ✅ Complete and Ready for Use**
-
+See [README.md](README.md) for setup, configuration, screenshots, deployment, validation, and cleanup instructions.

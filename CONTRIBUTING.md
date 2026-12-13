@@ -5,7 +5,7 @@ Thank you for your interest in contributing! This document provides guidelines a
 ## Getting Started
 
 1. Fork the repository
-2. Clone your fork: `git clone https://github.com/yourusername/one-click-multicloud-provisioner.git`
+2. Clone your fork: `git clone https://github.com/Tuhin-SnapD/One-Click-Multi-Cloud-Provisioner.git`
 3. Create a branch: `git checkout -b feature/your-feature-name`
 4. Make your changes
 5. Test your changes
@@ -15,10 +15,14 @@ Thank you for your interest in contributing! This document provides guidelines a
 
 ## Development Setup
 
-1. Install dependencies:
+1. Install development dependencies:
    ```bash
-   python setup.py install-deps
+   python -m venv .venv
+   source .venv/bin/activate
+   python setup.py install-dev-deps
    ```
+
+   Use WSL 2 for local Ansible control on Windows.
 
 2. Set up pre-commit hooks (optional):
    ```bash
@@ -48,10 +52,9 @@ Thank you for your interest in contributing! This document provides guidelines a
 
 Before submitting a PR, ensure:
 
-1. All tests pass
-2. Terraform validates: `terraform validate`
-3. Ansible syntax is correct: `ansible-playbook --syntax-check`
-4. Python code is linted: `flake8 scripts/ modules/`
+1. Python tests pass: `python -m pytest -q`
+2. Terraform validates in both provider folders: `terraform init -backend=false` followed by `terraform validate`
+3. Ansible syntax is correct: `ansible-playbook ansible/playbooks/deploy.yml --syntax-check`
 
 ## Pull Request Process
 

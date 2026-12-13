@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760" role="img" aria-labelledby="title desc">
+  <title id="title">Provisioner command line preview</title>
+  <desc id="desc">Screen-style rendering of the real provision.py help output, including cloud, environment, approval, cost, and SSH key options.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07111f"/><stop offset="1" stop-color="#132641"/></linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity=".32"/></filter>
+  </defs>
+  <rect width="1440" height="760" rx="30" fill="url(#bg)"/>
+  <text x="78" y="82" fill="#f4f8ff" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="700">Provision with a command you can review</text>
+  <text x="80" y="119" fill="#9fb5cc" font-family="Segoe UI,Arial,sans-serif" font-size="18">The panel below is the CLI help screen, not a cloud deployment claim.</text>
+
+  <g filter="url(#shadow)">
+    <rect x="76" y="158" width="1288" height="526" rx="24" fill="#0b1018" stroke="#29415d" stroke-width="2"/>
+    <path d="M100 158H1340a24 24 0 0 1 24 24v42H76v-42a24 24 0 0 1 24-24Z" fill="#182537"/>
+    <circle cx="110" cy="190" r="7" fill="#ff6c6c"/><circle cx="134" cy="190" r="7" fill="#ffcc66"/><circle cx="158" cy="190" r="7" fill="#55d6be"/>
+    <text x="720" y="196" text-anchor="middle" fill="#a7bad0" font-family="Segoe UI,Arial,sans-serif" font-size="15">oneclick  /  provision.py --help</text>
+  </g>
+
+  <g font-family="Cascadia Code,Consolas,monospace" font-size="17">
+    <text x="116" y="255" fill="#6ee7c8">$</text>
+    <text x="142" y="255" fill="#e6edf5">python scripts/provision.py --help</text>
+    <text x="116" y="300" fill="#9fb5cc">usage: provision.py [-h] --cloud {aws,gcp} --env {dev,staging,prod}</text>
+    <text x="116" y="327" fill="#9fb5cc">                    [--enable-db] [--skip-costs] [--auto-approve]</text>
+    <text x="116" y="354" fill="#9fb5cc">                    [--ssh-private-key SSH_PRIVATE_KEY]</text>
+    <text x="116" y="381" fill="#9fb5cc">                    [--ansible-user ANSIBLE_USER]</text>
+    <text x="116" y="426" fill="#f4f8ff" font-weight="700">One-Click Multi-Cloud Provisioner</text>
+    <text x="116" y="472" fill="#7dd3fc">options:</text>
+    <text x="142" y="503" fill="#f1bd70">--cloud {aws,gcp}</text><text x="420" y="503" fill="#9fb5cc">Choose AWS or Google Cloud</text>
+    <text x="142" y="530" fill="#f1bd70">--env {dev,staging,prod}</text><text x="420" y="530" fill="#9fb5cc">Choose an environment size</text>
+    <text x="142" y="557" fill="#f1bd70">--enable-db</text><text x="420" y="557" fill="#9fb5cc">Add the provider's managed MySQL database</text>
+    <text x="142" y="584" fill="#f1bd70">--auto-approve</text><text x="420" y="584" fill="#9fb5cc">Opt into non-interactive Terraform apply</text>
+    <text x="142" y="611" fill="#f1bd70">--ssh-private-key PATH</text><text x="420" y="611" fill="#9fb5cc">Select the Ansible SSH key</text>
+    <text x="142" y="638" fill="#f1bd70">--skip-costs</text><text x="420" y="638" fill="#9fb5cc">Skip the illustrative baseline estimate</text>
+  </g>
+  <text x="78" y="726" fill="#718aa3" font-family="Segoe UI,Arial,sans-serif" font-size="14">One Click Multi-Cloud Provisioner  /  CLI preview generated from the current help output</text>
+</svg>
