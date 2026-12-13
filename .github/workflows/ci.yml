@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ master ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ master ]
   workflow_dispatch:
     inputs:
       cloud:
@@ -168,4 +168,3 @@ jobs:
           python scripts/provision.py \
             --cloud ${{ github.event.inputs.cloud }} \
             --env ${{ github.event.inputs.environment }}
-
