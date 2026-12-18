@@ -6,6 +6,13 @@
 
 ![Architecture overview](docs/images/architecture.svg)
 
+[![CI](https://github.com/Tuhin-SnapD/One-Click-Multi-Cloud-Provisioner/actions/workflows/central-ci.yml/badge.svg)](https://github.com/Tuhin-SnapD/One-Click-Multi-Cloud-Provisioner/actions/workflows/central-ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Terraform](https://img.shields.io/badge/terraform-%3E%3D1.6-7B42BC.svg)](terraform)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](requirements.txt)
+
+> **Status:** a working starter, not a platform. One command provisions a network and a single compute instance on AWS or Google Cloud, installs a Flask API behind Nginx and Gunicorn with Prometheus monitoring, and checks the health endpoint before reporting success. State, secret handling and cost scope are documented below; scaling, upgrades and multi-environment promotion are out of scope.
+
 ## What it provisions
 
 | Layer | AWS | Google Cloud |
